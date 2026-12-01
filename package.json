@@ -1,5 +1,5 @@
 {
-  "name": "storeproject",
+  "name": "QuizProject",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -15,7 +15,8 @@
     "mobx": "^7.1.3",
     "mobx-react-lite": "^5.1.2",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-svg-diagrams": "github:jkobb510/react-svg-diagrams#a69acb5a5fa039eb720dc59c9592966794eb23b6"
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",
