@@ -1,10 +1,10 @@
-import { useState } from 'react'
-import { Diagram } from 'react-svg-diagrams'
+import { useId, useState } from 'react'
+import { defaultTheme, layoutDiagram, validateDiagram } from 'react-svg-diagrams'
 import hljs from 'highlight.js/lib/core'
 import javascript from 'highlight.js/lib/languages/javascript'
 import scss from 'highlight.js/lib/languages/scss'
 import xml from 'highlight.js/lib/languages/xml'
-import quizData from './quizData.json'
+import quizData from '../quiz.json'
 import './App.css'
 
 hljs.registerLanguage('javascript', javascript)
@@ -103,6 +103,105 @@ function renderInlineCode(text) {
   })
 }
 
+function plainText(text) {
+  return text.replace(/`([^`]+)`/g, '$1')
+}
+
+function svgTextLines(text) {
+  const words = text.split(/(`[^`]+`|\s+)/).filter(Boolean)
+  const lines = [[]]
+  let length = 0
+
+  words.forEach((word) => {
+    const isCode = word.startsWith('`') && word.endsWith('`')
+    const value = isCode ? word.slice(1, -1) : word
+    const chunks = value.match(/\s+|[^\s]{1,25}/g) ?? []
+    chunks.forEach((chunk) => {
+      if (length + chunk.length > 25 && length > 0) {
+        lines.push([])
+        length = 0
+      }
+      if (length === 0 && /^\s+$/.test(chunk)) return
+      lines[lines.length - 1].push({ text: chunk, isCode })
+      length += chunk.length
+    })
+  })
+  return lines
+}
+
+function Diagram({ data, className }) {
+  const markerId = `arrow-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+  validateDiagram(data)
+  const { positions, width, height } = layoutDiagram(data.nodes, data.edges)
+
+  return (
+    <figure className={className}>
+      {data.title && <figcaption>{renderInlineCode(data.title)}</figcaption>}
+      <svg viewBox={`0 0 ${width} ${height}`} width="100%" role="img"
+        aria-label={data.title ? plainText(data.title) : 'Flow diagram'}>
+        {data.description && <desc>{plainText(data.description)}</desc>}
+        <defs>
+          <marker id={markerId} viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 Z" fill="currentColor" />
+          </marker>
+        </defs>
+        {data.edges.map((edge, index) => {
+          const from = positions.get(edge.from)
+          const to = positions.get(edge.to)
+          const x1 = from.x + from.w / 2
+          const y1 = from.y + from.h
+          const x2 = to.x + to.w / 2
+          const y2 = to.y
+          const mid = (y1 + y2) / 2
+          return (
+            <g key={`${edge.from}-${edge.to}-${index}`}>
+              <path d={`M ${x1} ${y1} V ${mid} H ${x2} V ${y2 - 3}`} fill="none"
+                stroke="currentColor" strokeOpacity=".65" strokeWidth="1.5"
+                strokeDasharray={edge.dashed ? '5 5' : undefined} markerEnd={`url(#${markerId})`} />
+              {edge.label && (
+                <text x={x2 + 8} y={y2 - 13} fontSize="12" fill="currentColor" xmlSpace="preserve">
+                  {edge.label.split(/(`[^`]+`)/g).map((part, partIndex) => (
+                    <tspan key={partIndex} className={part.startsWith('`') && part.endsWith('`') ? 'diagram-inline-code' : undefined}>
+                      {plainText(part)}
+                    </tspan>
+                  ))}
+                </text>
+              )}
+            </g>
+          )
+        })}
+        {[...positions.values()].map((node) => {
+          const lines = svgTextLines(node.label)
+          const lineHeight = Math.min(18, (node.h - 12) / lines.length)
+          const color = defaultTheme[node.type ?? 'process']
+          return (
+            <g key={node.id} transform={`translate(${node.x},${node.y})`}>
+              <title>{plainText(node.label)}</title>
+              <rect width={node.w} height={node.h} rx={node.type === 'input' ? 20 : 8}
+                fill={color} fillOpacity=".1" stroke={color} strokeWidth="1.4" />
+              <text x={node.w / 2} y={(node.h - (lines.length - 1) * lineHeight) / 2 + lineHeight / 3}
+                textAnchor="middle" fill="currentColor" fontSize={Math.min(14, lineHeight * 0.8)}
+                xmlSpace="preserve">
+                {lines.map((line, lineIndex) => (
+                  <tspan key={lineIndex} x={node.w / 2} dy={lineIndex ? lineHeight : 0}>
+                    {line.map((part, partIndex) => (
+                      <tspan key={partIndex} className={part.isCode ? 'diagram-inline-code' : undefined}>
+                        {part.text}
+                      </tspan>
+                    ))}
+                  </tspan>
+                ))}
+              </text>
+            </g>
+          )
+        })}
+      </svg>
+      {data.description && <p>{renderInlineCode(data.description)}</p>}
+    </figure>
+  )
+}
+
 function renderBulletContent(text) {
   const lines = text.split('\n')
   if (!lines.every((line) => line.startsWith('- '))) return renderInlineCode(text)
@@ -146,7 +245,7 @@ function getCodeSections(code) {
   }))
 }
 
-function HighlightedCode({ code, language, sectionPath }) {
+function HighlightedCode({ code, language, sectionPath, comment }) {
   const highlightedCode = hljs.highlight(code, { language }).value
 
   return (
@@ -154,6 +253,7 @@ function HighlightedCode({ code, language, sectionPath }) {
       className={`code-sample language-${language}`}
       aria-label={sectionPath ? `Code excerpt from ${sectionPath}` : 'Code excerpt'}
     >
+      {comment && <span className="hljs-comment">{'// '}{renderInlineCode(comment)}{'\n'}</span>}
       <code dangerouslySetInnerHTML={{ __html: highlightedCode }} />
     </pre>
   )
@@ -167,9 +267,10 @@ function CodeSections({ question }) {
   return (
     <div className="code-sections" role="group" aria-label="Code snippets">
       {sections.map((section, index) => (
-        <div className="code-section" key={section.path ?? section.code}>
+        <div className="code-section" key={`${section.path ?? section.code}-${index}`}>
           <HighlightedCode
-            code={sectionComments[index] ? `// ${sectionComments[index]}\n${section.code}` : section.code}
+            code={section.code}
+            comment={sectionComments[index]}
             language={getCodeLanguage({
               ...question,
               source: section.path ? [section.path] : question.source,
@@ -258,7 +359,7 @@ function BackgroundBriefing({ background, onStart, persistenceError }) {
                 {renderInlineCode(background.bannerContext)}
               </p>
             )}
-            <h2 id="background-title">{background.title}</h2>
+            <h2 id="background-title">{renderInlineCode(background.title)}</h2>
             <p className="primer-summary">{renderInlineCode(background.introduction)}</p>
 
             <section className="primer-section" aria-labelledby="flow-title">
@@ -273,7 +374,7 @@ function BackgroundBriefing({ background, onStart, persistenceError }) {
 
             <section className="primer-section" aria-labelledby="code-title">
               <h3 id="code-title">Code excerpts</h3>
-              <p className="primer-summary">{background.codeIntroduction}</p>
+              <p className="primer-summary">{renderInlineCode(background.codeIntroduction)}</p>
               <CodeSections question={background} />
             </section>
 
@@ -437,11 +538,11 @@ function App() {
       </section>
 
       <div className="quiz-layout">
-        <section className="quiz-card" aria-label={quizData.title}>
+        <section className="quiz-card" aria-label={plainText(quizData.title)}>
           <div className="quiz-topline">
             <div className="quiz-name">
               <span className="quiz-name-icon"><CheckIcon /></span>
-              <span>{quizData.title}</span>
+              <span>{renderInlineCode(quizData.title)}</span>
             </div>
             <div className="question-controls">
               <span className="question-count">

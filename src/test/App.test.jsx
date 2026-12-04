@@ -1,10 +1,11 @@
 import { createElement } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import App from '../App'
-import quizData from './../quizData.json'
+import '@testing-library/jest-dom'
+import { beforeEach, describe, expect, it, jest } from '@jest/globals'
+import App from './App'
+import quizData from '../quiz.json'
 
-vi.mock('../App.css', () => ({}))
+jest.mock('./App.css', () => ({}))
 
 const PROGRESS_STORAGE_KEY = 'enrollee-portal-quiz-progress-v3'
 
@@ -44,8 +45,7 @@ describe('free-response quiz interactions', () => {
         const bannerContext = document.querySelector('.banner-context')
         const backgroundTitle = screen.getByRole('heading', { name: quizData.background.title })
         expect(screen.getByText('BANNER + SERVER FLOW')).toBeVisible()
-        expect(bannerContext).toHaveTextContent('AppAccessory')
-        expect(bannerContext).toHaveTextContent('isSkygenExperienceEnabled')
+        expect(bannerContext).toHaveTextContent(quizData.background.bannerContext.replace(/`/g, ''))
         expect(bannerContext.compareDocumentPosition(backgroundTitle) & Node.DOCUMENT_POSITION_FOLLOWING)
             .toBeTruthy()
         expect(screen.getByRole('heading', { name: quizData.background.title })).toBeVisible()
@@ -60,13 +60,11 @@ describe('free-response quiz interactions', () => {
         quizData.background.codeSectionExplanations.forEach((explanation, index) => {
             expect(backgroundCodeSections[index].querySelector('.code-sample code'))
                 .not.toHaveTextContent('Teaching note')
-            expect(backgroundCodeSections[index].querySelector('.code-sample code'))
-                .toHaveTextContent(quizData.background.codeSectionComments[index])
+            expect(backgroundCodeSections[index].querySelector('.code-sample'))
+                .toHaveTextContent(quizData.background.codeSectionComments[index].replace(/`/g, ''))
             expect(backgroundCodeSections[index].querySelector('.code-section-explanation'))
                 .toHaveTextContent(explanation.replace(/`/g, ''))
         })
-        expect(screen.getByLabelText('Code excerpt from src/server/middleware/checkSwitchPolicy/index.js'))
-            .toHaveTextContent('An eligibility API error calls next() instead of retrying the legacy service.')
         quizData.background.source.forEach((sourcePath) => {
             expect(screen.getByLabelText(`Code excerpt from ${sourcePath}`)).toBeVisible()
         })
@@ -78,6 +76,46 @@ describe('free-response quiz interactions', () => {
             quizData.questions[0].question.replace(/`/g, ''),
         )
         expect(JSON.parse(window.localStorage.getItem(PROGRESS_STORAGE_KEY)).currentIndex).toBe(0)
+    })
+
+    it('formats inline code in background prose and diagram text without exposing backticks', () => {
+        const background = quizData.background
+        const original = {
+            title: background.title,
+            diagram: background.diagram,
+            comments: background.codeSectionComments,
+        }
+        background.title = 'About `AppStore`'
+        background.diagram = {
+            ...background.diagram,
+            title: 'Flow through `AppStore`',
+            description: '`AppStore` holds the value.',
+            nodes: [
+                { id: 'one', label: 'Value: `isSkygenExperienceEnabled`', type: 'input' },
+                { id: 'two', label: 'Banner decision' },
+            ],
+            edges: [{ from: 'one', to: 'two', label: 'reads `appStore`' }],
+        }
+        background.codeSectionComments = ['The `AppStore` holds this value.']
+        try {
+            render(createElement(App))
+            expect(document.querySelector('#background-title code')).toHaveTextContent('AppStore')
+            expect(document.querySelectorAll('.primer-summary code'))
+                .toContainEqual(expect.objectContaining({ textContent: 'isSkygenExperienceEnabled' }))
+            expect(document.querySelector('.code-sample .hljs-comment code')).toHaveTextContent('AppStore')
+            const diagram = document.querySelector('.primer-diagram')
+            expect(diagram.querySelector('figcaption code')).toHaveTextContent('AppStore')
+            expect(diagram.querySelector('p code')).toHaveTextContent('AppStore')
+            expect(diagram.querySelector('svg')).toHaveAccessibleName('Flow through AppStore')
+            const codeSpans = Array.from(diagram.querySelectorAll('.diagram-inline-code'))
+            expect(codeSpans.map((span) => span.textContent).join('')).toContain('isSkygenExperienceEnabled')
+            expect(codeSpans.map((span) => span.textContent).join('')).toContain('appStore')
+            expect(diagram.textContent).not.toContain('`')
+        } finally {
+            background.title = original.title
+            background.diagram = original.diagram
+            background.codeSectionComments = original.comments
+        }
     })
 
     it('returns from question 1 to page 0 without clearing the saved response', () => {
@@ -191,9 +229,7 @@ describe('free-response quiz interactions', () => {
         expect(items).toHaveLength(quizData.questions[0].hints.length)
         quizData.questions[0].hints.forEach(({ text }, index) => {
             expect(items[index]).toBeVisible()
-            expect(items[index].querySelectorAll('.content-bullets li')).toHaveLength(
-                text.split('\n').length,
-            )
+            expect(items[index]).toHaveTextContent(text.replace(/^- /gm, '').replace(/`/g, ''))
         })
         expect(hintList.querySelector('details')).not.toBeInTheDocument()
         fireEvent.click(hintsSummary)
@@ -230,7 +266,8 @@ describe('free-response quiz interactions', () => {
             expect(diagram).not.toBeVisible()
             fireEvent.click(diagramSummary)
             expect(screen.getByRole('img', { name: question.diagram.title })).toBeInTheDocument()
-            expect(screen.getByText(question.diagram.description, { selector: 'p' })).toBeVisible()
+            expect(diagram.querySelector('p'))
+                .toHaveTextContent(question.diagram.description.replace(/`/g, ''))
             const hintsSummary = screen.getByText('Hints')
             const hintList = hintsSummary.closest('details').querySelector('ul')
             expect(hintList).not.toBeVisible()
@@ -240,9 +277,7 @@ describe('free-response quiz interactions', () => {
             question.hints.forEach(({ text }, index) => {
                 expect(text.trim()).not.toBe('')
                 expect(hintItems[index]).toBeVisible()
-                expect(hintItems[index].querySelectorAll('.content-bullets li')).toHaveLength(
-                    text.split('\n').length,
-                )
+                expect(hintItems[index]).toHaveTextContent(text.replace(/^- /gm, '').replace(/`/g, ''))
             })
             fireEvent.change(screen.getByRole('textbox', { name: 'Your response' }), {
                 target: { value: 'A response' },

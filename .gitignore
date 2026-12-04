@@ -22,5 +22,5 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
-src/quizData.json
+quiz.json
 .github/copilot-instructions.md
