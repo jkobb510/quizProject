@@ -5,7 +5,7 @@ import javascript from 'highlight.js/lib/languages/javascript'
 import scss from 'highlight.js/lib/languages/scss'
 import xml from 'highlight.js/lib/languages/xml'
 import quizData from '../quiz.json'
-import './App.css'
+import './App.scss'
 
 hljs.registerLanguage('javascript', javascript)
 hljs.registerLanguage('scss', scss)
@@ -18,6 +18,7 @@ function createEmptyProgress() {
     currentIndex: 0,
     furthestIndex: 0,
     answers: quizData.questions.map(() => ''),
+    submittedAnswers: null,
     hasStarted: false,
     isFinished: false,
   }
@@ -39,12 +40,20 @@ function isValidProgress(progress) {
     progress.answers.length === questions.length &&
     progress.answers.every((answer) => typeof answer === 'string') &&
     progress.answers.slice(furthestIndex + 1).every((answer) => answer === '') &&
+    (progress.submittedAnswers === undefined ||
+      progress.submittedAnswers === null ||
+      (Array.isArray(progress.submittedAnswers) &&
+        progress.submittedAnswers.length === questions.length &&
+        progress.submittedAnswers.every((answer) => typeof answer === 'string'))) &&
     (progress.hasStarted === undefined || typeof progress.hasStarted === 'boolean') &&
     typeof progress.isFinished === 'boolean' &&
     (!progress.isFinished ||
       (progress.currentIndex === questions.length - 1 &&
         furthestIndex === questions.length - 1 &&
-        progress.answers.every((answer) => answer.trim().length > 0)))
+        progress.answers.every((answer) => answer.trim().length > 0) &&
+        (progress.submittedAnswers === undefined ||
+          progress.submittedAnswers === null ||
+          progress.submittedAnswers.every((answer) => answer.trim().length > 0))))
   )
 }
 
@@ -68,6 +77,8 @@ function readSavedProgress() {
             parsedProgress.answers.some((answer) => answer.trim().length > 0) ||
             parsedProgress.isFinished
           ),
+          submittedAnswers: parsedProgress.submittedAnswers ??
+            (parsedProgress.isFinished ? parsedProgress.answers : null),
           isFinished: parsedProgress.isFinished,
         },
         error: null,
@@ -263,27 +274,44 @@ function CodeSections({ question }) {
   const sections = getCodeSections(question.code)
   const sectionComments = question.codeSectionComments ?? []
   const sectionExplanations = question.codeSectionExplanations ?? []
+  const renderSection = (section, index) => (
+    <div className="code-section" key={`${section.path ?? section.code}-${index}`}>
+      <HighlightedCode
+        code={section.code}
+        comment={sectionComments[index]}
+        language={getCodeLanguage({
+          ...question,
+          source: section.path ? [section.path] : question.source,
+        })}
+        sectionPath={section.path}
+      />
+      {sectionExplanations[index] && (
+        <p className="code-section-explanation">
+          {renderInlineCode(sectionExplanations[index])}
+        </p>
+      )}
+    </div>
+  )
+  const additionalSections = sections.slice(2)
 
   return (
     <div className="code-sections" role="group" aria-label="Code snippets">
-      {sections.map((section, index) => (
-        <div className="code-section" key={`${section.path ?? section.code}-${index}`}>
-          <HighlightedCode
-            code={section.code}
-            comment={sectionComments[index]}
-            language={getCodeLanguage({
-              ...question,
-              source: section.path ? [section.path] : question.source,
-            })}
-            sectionPath={section.path}
-          />
-          {sectionExplanations[index] && (
-            <p className="code-section-explanation">
-              {renderInlineCode(sectionExplanations[index])}
-            </p>
-          )}
-        </div>
-      ))}
+      {sections.slice(0, 2).map(renderSection)}
+      {additionalSections.length > 0 && (
+        <details className="code-section-accordion">
+          <summary>
+            <span className="code-section-accordion-expand">
+              Show {additionalSections.length} more code snippets
+            </span>
+            <span className="code-section-accordion-collapse">
+              Hide additional code snippets
+            </span>
+          </summary>
+          <div className="code-section-accordion-content">
+            {additionalSections.map((section, index) => renderSection(section, index + 2))}
+          </div>
+        </details>
+      )}
     </div>
   )
 }
@@ -432,7 +460,12 @@ function App() {
     if (!canAdvance) return
 
     if (currentIndex === questions.length - 1) {
-      updateProgress({ ...progress, isFinished: true })
+      updateProgress({
+        ...progress,
+        answers,
+        submittedAnswers: [...answers],
+        isFinished: true,
+      })
       return
     }
 
@@ -538,7 +571,7 @@ function App() {
       </section>
 
       <div className="quiz-layout">
-        <section className="quiz-card" aria-label={plainText(quizData.title)}>
+        <section className="quiz-card question-card" aria-label={plainText(quizData.title)}>
           <div className="quiz-topline">
             <div className="quiz-name">
               <span className="quiz-name-icon"><CheckIcon /></span>
@@ -603,29 +636,31 @@ function App() {
                 </ul>
               </details>
             )}
+            <div className="response-section">
+              <label className="response-label" htmlFor="question-response">Your response</label>
+              <textarea
+                id="question-response"
+                className="answer-field"
+                value={currentAnswer}
+                onChange={handleAnswerChange}
+                placeholder="Explain how you would trace this behavior..."
+                rows={5}
+              />
+              <button
+                type="button"
+                className="primary-button next-button"
+                onClick={handleNext}
+                disabled={!canAdvance}
+              >
+                <span>{currentIndex === questions.length - 1 ? 'Review your answers' : 'Next question'}</span>
+                <span className="button-arrow" aria-hidden="true">↗</span>
+              </button>
+            </div>
           </div>
         </section>
-        <section className="quiz-card response-card" aria-label="Code and response">
-          <div className="question-body response-body" key={currentQuestion.id}>
+        <section className="quiz-card code-card" aria-label="Code excerpts">
+          <div className="question-body" key={currentQuestion.id}>
             {currentQuestion.code && <CodeSections question={currentQuestion} />}
-            <label className="response-label" htmlFor="question-response">Your response</label>
-            <textarea
-              id="question-response"
-              className="answer-field"
-              value={currentAnswer}
-              onChange={handleAnswerChange}
-              placeholder="Explain how you would trace this behavior..."
-              rows={5}
-            />
-            <button
-              type="button"
-              className="primary-button next-button"
-              onClick={handleNext}
-              disabled={!canAdvance}
-            >
-              <span>{currentIndex === questions.length - 1 ? 'Review your answers' : 'Next question'}</span>
-              <span className="button-arrow" aria-hidden="true">↗</span>
-            </button>
           </div>
         </section>
       </div>

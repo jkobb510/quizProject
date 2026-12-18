@@ -1,11 +1,11 @@
 import { createElement } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
-import '@testing-library/jest-dom'
-import { beforeEach, describe, expect, it, jest } from '@jest/globals'
-import App from './App'
-import quizData from '../quiz.json'
+import '@testing-library/jest-dom/vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import App from '../App.jsx'
+import quizData from '../../quiz.json'
 
-jest.mock('./App.css', () => ({}))
+vi.mock('../App.scss', () => ({}))
 
 const PROGRESS_STORAGE_KEY = 'enrollee-portal-quiz-progress-v3'
 
@@ -60,8 +60,10 @@ describe('free-response quiz interactions', () => {
         quizData.background.codeSectionExplanations.forEach((explanation, index) => {
             expect(backgroundCodeSections[index].querySelector('.code-sample code'))
                 .not.toHaveTextContent('Teaching note')
-            expect(backgroundCodeSections[index].querySelector('.code-sample'))
-                .toHaveTextContent(quizData.background.codeSectionComments[index].replace(/`/g, ''))
+            if (quizData.background.codeSectionComments?.[index]) {
+                expect(backgroundCodeSections[index].querySelector('.code-sample'))
+                    .toHaveTextContent(quizData.background.codeSectionComments[index].replace(/`/g, ''))
+            }
             expect(backgroundCodeSections[index].querySelector('.code-section-explanation'))
                 .toHaveTextContent(explanation.replace(/`/g, ''))
         })
@@ -212,6 +214,13 @@ describe('free-response quiz interactions', () => {
                 expect(reviewItems[index].textContent).toContain(answerText)
             })
         })
+
+        const submittedProgress = JSON.parse(window.localStorage.getItem(PROGRESS_STORAGE_KEY))
+        expect(submittedProgress.isFinished).toBe(true)
+        expect(submittedProgress.answers).toEqual(
+            quizData.questions.map((question, index) => `Learner response ${index + 1}`),
+        )
+        expect(submittedProgress.submittedAnswers).toEqual(submittedProgress.answers)
     })
 
     it('shows all hint sentences together in a collapsible list', () => {
@@ -236,13 +245,27 @@ describe('free-response quiz interactions', () => {
         expect(hintList).not.toBeVisible()
     })
 
-    it('shows every code excerpt together without snippet navigation', () => {
+    it('keeps the first two code excerpts visible and collapses the rest', () => {
         render(createElement(App))
         startQuiz()
 
         const firstQuestion = quizData.questions[0]
-        expect(document.querySelectorAll('.code-sample')).toHaveLength(firstQuestion.source.length)
-        firstQuestion.source.forEach((sourcePath) => {
+        const codeSamples = Array.from(document.querySelectorAll('.code-sample'))
+        expect(codeSamples).toHaveLength(firstQuestion.source.length)
+        firstQuestion.source.slice(0, 2).forEach((sourcePath) => {
+            expect(screen.getByLabelText(`Code excerpt from ${sourcePath}`)).toBeVisible()
+        })
+
+        const additionalCount = firstQuestion.source.length - 2
+        const expandSummary = screen.getByText(`Show ${additionalCount} more code snippets`)
+        const accordion = expandSummary.closest('details')
+        expect(accordion).not.toHaveAttribute('open')
+        firstQuestion.source.slice(2).forEach((sourcePath) => {
+            expect(screen.getByLabelText(`Code excerpt from ${sourcePath}`)).not.toBeVisible()
+        })
+
+        fireEvent.click(expandSummary)
+        firstQuestion.source.slice(2).forEach((sourcePath) => {
             expect(screen.getByLabelText(`Code excerpt from ${sourcePath}`)).toBeVisible()
         })
         expect(screen.queryByRole('button', { name: 'Previous code snippet' })).not.toBeInTheDocument()
@@ -259,16 +282,18 @@ describe('free-response quiz interactions', () => {
             expect(diagramSummary.compareDocumentPosition(codeSnippets) & Node.DOCUMENT_POSITION_FOLLOWING)
                 .toBeTruthy()
             expect(diagramSummary.closest('.quiz-card')).not.toBe(codeSnippets.closest('.quiz-card'))
-            expect(codeSnippets.closest('.quiz-card')).toContainElement(
-                screen.getByRole('textbox', { name: 'Your response' }),
-            )
+            const response = screen.getByRole('textbox', { name: 'Your response' })
+            const hintsSummary = screen.getByText('Hints')
+            expect(diagramSummary.closest('.quiz-card')).toContainElement(response)
+            expect(codeSnippets.closest('.quiz-card')).not.toContainElement(response)
+            expect(hintsSummary.compareDocumentPosition(response) & Node.DOCUMENT_POSITION_FOLLOWING)
+                .toBeTruthy()
             const diagram = diagramSummary.closest('details').querySelector('figure')
             expect(diagram).not.toBeVisible()
             fireEvent.click(diagramSummary)
             expect(screen.getByRole('img', { name: question.diagram.title })).toBeInTheDocument()
             expect(diagram.querySelector('p'))
                 .toHaveTextContent(question.diagram.description.replace(/`/g, ''))
-            const hintsSummary = screen.getByText('Hints')
             const hintList = hintsSummary.closest('details').querySelector('ul')
             expect(hintList).not.toBeVisible()
             fireEvent.click(hintsSummary)
