@@ -103,7 +103,7 @@ function Diagram({ data, className }) {
           const color = defaultTheme[node.type ?? 'process']
           return (
             <g key={node.id} transform={`translate(${node.x},${node.y})`}>
-              <title>{plainText(node.label)}</title>
+              <title>{node.path ?? plainText(node.label)}</title>
               <rect width={node.w} height={node.h} rx={node.type === 'input' ? 20 : 8}
                 fill={color} fillOpacity=".1" stroke={color} strokeWidth="1.4" />
               <text x={node.w / 2} y={(node.h - (lines.length - 1) * lineHeight) / 2 + lineHeight / 3}
@@ -123,21 +123,7 @@ function Diagram({ data, className }) {
           )
         })}
       </svg>
-      {data.description && <p>{renderInlineCode(data.description)}</p>}
     </figure>
-  )
-}
-
-function renderBulletContent(text) {
-  const lines = text.split('\n')
-  if (!lines.every((line) => line.startsWith('- '))) return renderInlineCode(text)
-
-  return (
-    <ul className="content-bullets">
-      {lines.map((line, index) => (
-        <li key={`${index}-${line}`}>{renderInlineCode(line.slice(2))}</li>
-      ))}
-    </ul>
   )
 }
 
@@ -171,7 +157,7 @@ function getCodeSections(code) {
   }))
 }
 
-function HighlightedCode({ code, language, sectionPath, comment }) {
+function HighlightedCode({ code, language, sectionPath }) {
   const highlightedCode = hljs.highlight(code, { language }).value
 
   return (
@@ -179,7 +165,6 @@ function HighlightedCode({ code, language, sectionPath, comment }) {
       className={`code-sample language-${language}`}
       aria-label={sectionPath ? `Code excerpt from ${sectionPath}` : 'Code excerpt'}
     >
-      {comment && <span className="hljs-comment">{'// '}{renderInlineCode(comment)}{'\n'}</span>}
       <code dangerouslySetInnerHTML={{ __html: highlightedCode }} />
     </pre>
   )
@@ -187,24 +172,16 @@ function HighlightedCode({ code, language, sectionPath, comment }) {
 
 function CodeSections({ question }) {
   const sections = getCodeSections(question.code)
-  const sectionComments = question.codeSectionComments ?? []
-  const sectionExplanations = question.codeSectionExplanations ?? []
   const renderSection = (section, index) => (
     <div className="code-section" key={`${section.path ?? section.code}-${index}`}>
       <HighlightedCode
         code={section.code}
-        comment={sectionComments[index]}
         language={getCodeLanguage({
           ...question,
           source: section.path ? [section.path] : question.source,
         })}
         sectionPath={section.path}
       />
-      {sectionExplanations[index] && (
-        <p className="code-section-explanation">
-          {renderInlineCode(sectionExplanations[index])}
-        </p>
-      )}
     </div>
   )
   const additionalSections = sections.slice(2)
@@ -273,25 +250,17 @@ function App() {
                 <span className="quiz-name-icon"><CheckIcon /></span>
                 <span>System overview</span>
               </div>
-              <span className="primer-label">BANNER + SERVER FLOW</span>
+              <span className="primer-label">CLIENT FLOW</span>
             </div>
             <div className="primer-content">
-              {background.bannerContext && (
-                <p className="primer-summary banner-context">
-                  {renderInlineCode(background.bannerContext)}
-                </p>
-              )}
               <h2 id="background-title">{renderInlineCode(background.title)}</h2>
               <p className="primer-summary">{renderInlineCode(background.introduction)}</p>
 
-              <section className="primer-section" aria-labelledby="flow-title">
-                <h3 id="flow-title">Request flow</h3>
+              <section className="primer-section" aria-label="Request flow">
                 <Diagram className="question-diagram primer-diagram" data={background.diagram} />
               </section>
 
-              <section className="primer-section" aria-labelledby="code-title">
-                <h3 id="code-title">Code excerpts</h3>
-                <p className="primer-summary">{renderInlineCode(background.codeIntroduction)}</p>
+              <section className="primer-section" aria-label="Code excerpts">
                 <CodeSections question={background} />
               </section>
 
@@ -319,21 +288,13 @@ function App() {
                   {renderInlineCode(section.title)}
                 </h2>
                 <p className="section-summary">{renderInlineCode(section.summary)}</p>
+                <CodeSections question={section} />
                 {section.diagram && (
-                  <details className="question-disclosure" open>
+                  <details className="question-disclosure">
                     <summary>Diagram</summary>
                     <Diagram className="question-diagram" data={section.diagram} />
                   </details>
                 )}
-                <div className="section-explanation">
-                  {renderBulletContent(section.explanation)}
-                </div>
-              </div>
-            </section>
-
-            <section className="quiz-card code-card" aria-label={`Code for ${plainText(section.title)}`}>
-              <div className="question-body">
-                <CodeSections question={section} />
               </div>
             </section>
           </div>

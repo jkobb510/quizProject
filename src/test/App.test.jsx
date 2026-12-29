@@ -32,12 +32,52 @@ describe('informational code walkthrough', () => {
         expect(screen.queryByRole('button', { name: /next question/i })).not.toBeInTheDocument()
     })
 
-    it('shows all section diagrams in the open state', () => {
+    it('keeps section diagrams closed until requested', () => {
         render(createElement(App))
         fireEvent.click(screen.getByRole('button', { name: 'Section 1' }))
 
+        const disclosure = screen.getByText('Diagram').closest('details')
+        expect(disclosure).not.toHaveAttribute('open')
+
+        fireEvent.click(screen.getByText('Diagram'))
+        expect(disclosure).toHaveAttribute('open')
         expect(screen.getByRole('img', { name: quizData.sections[0].diagram.title })).toBeInTheDocument()
-        expect(screen.getByText('Diagram').closest('details')).toHaveAttribute('open')
+    })
+
+    it('shows node source paths in SVG tooltips instead of diagram labels', () => {
+        render(createElement(App))
+
+        const appNode = [...document.querySelectorAll('svg g > title')]
+            .find((title) => title.textContent === 'src/shared/App.js')
+
+        expect(appNode).toBeInTheDocument()
+        expect(appNode.parentElement.querySelector('text')).toHaveTextContent('Maps filteredRoutes to Route elements')
+    })
+
+    it('uses the section summary without duplicate diagram or code explanations', () => {
+        render(createElement(App))
+        const overview = document.querySelector('.primer-card')
+        expect(overview.querySelector('.primer-diagram').compareDocumentPosition(
+            overview.querySelector('.code-sections'),
+        ) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Section 1' }))
+
+        const cards = document.querySelectorAll('.walkthrough-section .quiz-card')
+        const card = cards[0]
+        const summary = card.querySelector('.section-summary')
+        const code = card.querySelector('.code-sections')
+        const diagram = card.querySelector('.question-disclosure')
+
+        expect(cards).toHaveLength(1)
+        expect(summary).toBeInTheDocument()
+        expect(code).toBeInTheDocument()
+        expect(summary.compareDocumentPosition(code) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(code.compareDocumentPosition(diagram) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(card.querySelector('.question-diagram > p')).not.toBeInTheDocument()
+        expect(card.querySelector('.code-section-explanation')).not.toBeInTheDocument()
+        expect(card.querySelector('.code-sample > .hljs-comment')).not.toBeInTheDocument()
+        expect(card.querySelector('.code-sample code .hljs-comment')).toHaveTextContent('src/client/RootContainer.js')
     })
 
     it('renders code excerpts for each walkthrough section', () => {
