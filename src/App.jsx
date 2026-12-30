@@ -174,6 +174,11 @@ function CodeSections({ question }) {
   const sections = getCodeSections(question.code)
   const renderSection = (section, index) => (
     <div className="code-section" key={`${section.path ?? section.code}-${index}`}>
+      {question.codeDescriptions?.[index] && (
+        <p className="code-section-explanation">
+          {renderInlineCode(question.codeDescriptions[index])}
+        </p>
+      )}
       <HighlightedCode
         code={section.code}
         language={getCodeLanguage({
@@ -184,26 +189,10 @@ function CodeSections({ question }) {
       />
     </div>
   )
-  const additionalSections = sections.slice(2)
 
   return (
     <div className="code-sections" role="group" aria-label="Code snippets">
-      {sections.slice(0, 2).map(renderSection)}
-      {additionalSections.length > 0 && (
-        <details className="code-section-accordion">
-          <summary>
-            <span className="code-section-accordion-expand">
-              Show {additionalSections.length} more code snippets
-            </span>
-            <span className="code-section-accordion-collapse">
-              Hide additional code snippets
-            </span>
-          </summary>
-          <div className="code-section-accordion-content">
-            {additionalSections.map((section, index) => renderSection(section, index + 2))}
-          </div>
-        </details>
-      )}
+      {sections.map(renderSection)}
     </div>
   )
 }

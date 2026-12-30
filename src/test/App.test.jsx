@@ -75,9 +75,10 @@ describe('informational code walkthrough', () => {
         expect(summary.compareDocumentPosition(code) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
         expect(code.compareDocumentPosition(diagram) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
         expect(card.querySelector('.question-diagram > p')).not.toBeInTheDocument()
-        expect(card.querySelector('.code-section-explanation')).not.toBeInTheDocument()
         expect(card.querySelector('.code-sample > .hljs-comment')).not.toBeInTheDocument()
-        expect(card.querySelector('.code-sample code .hljs-comment')).toHaveTextContent('src/client/RootContainer.js')
+        expect(card.querySelector('.code-sample code .hljs-comment')).toHaveTextContent(
+            quizData.sections[0].source[0],
+        )
     })
 
     it('renders code excerpts for each walkthrough section', () => {
@@ -87,6 +88,37 @@ describe('informational code walkthrough', () => {
             section.source.forEach((sourcePath) => {
                 expect(screen.getAllByLabelText(`Code excerpt from ${sourcePath}`).length)
                     .toBeGreaterThan(0)
+            })
+            if (index < quizData.sections.length - 1) {
+                fireEvent.click(screen.getByRole('button', { name: 'Next section' }))
+            }
+        })
+    })
+
+    it('shows every code excerpt after its explanation without an accordion', () => {
+        render(createElement(App))
+        const overviewCodeSections = [...document.querySelectorAll('.primer-card .code-section')]
+        expect(overviewCodeSections).toHaveLength(quizData.background.codeDescriptions.length)
+        overviewCodeSections.forEach((codeSection, index) => {
+            const explanation = codeSection.querySelector('.code-section-explanation')
+            const expected = quizData.background.codeDescriptions[index].replace(/`([^`]+)`/g, '$1')
+            expect(explanation).toHaveTextContent(expected)
+            expect(explanation.compareDocumentPosition(codeSection.querySelector('.code-sample'))
+                & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        })
+
+        fireEvent.click(screen.getByRole('button', { name: 'Section 1' }))
+
+        quizData.sections.forEach((section, index) => {
+            const codeSections = [...document.querySelectorAll('.walkthrough-section .code-section')]
+            expect(codeSections).toHaveLength(section.codeDescriptions.length)
+            expect(document.querySelector('.code-section-accordion')).not.toBeInTheDocument()
+            codeSections.forEach((codeSection, codeIndex) => {
+                const explanation = codeSection.querySelector('.code-section-explanation')
+                const expected = section.codeDescriptions[codeIndex].replace(/`([^`]+)`/g, '$1')
+                expect(explanation).toHaveTextContent(expected)
+                expect(explanation.compareDocumentPosition(codeSection.querySelector('.code-sample'))
+                    & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
             })
             if (index < quizData.sections.length - 1) {
                 fireEvent.click(screen.getByRole('button', { name: 'Next section' }))
