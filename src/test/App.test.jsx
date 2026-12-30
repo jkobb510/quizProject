@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.jsx'
-import quizData from '../../quiz.json'
+import quizData from '../../data.json'
 
 vi.mock('../App.scss', () => ({}))
 
