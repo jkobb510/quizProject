@@ -158,6 +158,8 @@
 }
 
 .primer-layout {
+  width: 80%;
+  margin-inline: auto;
   margin-bottom: 32px;
 }
 
@@ -169,7 +171,9 @@
 }
 
 .walkthrough-section {
+  width: 80%;
   grid-template-columns: minmax(0, 1fr);
+  margin-inline: auto;
   margin-bottom: 0;
 }
 
@@ -470,7 +474,7 @@
 
   figcaption {
     color: var(--text-primary);
-    font-size: 13px;
+    font-size: 15px;
   }
 }
 

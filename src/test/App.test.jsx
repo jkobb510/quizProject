@@ -54,6 +54,24 @@ describe('informational code walkthrough', () => {
         expect(appNode.parentElement.querySelector('text')).toHaveTextContent('Maps filteredRoutes to Route elements')
     })
 
+    it('compacts straight vertical links without compressing branch links', () => {
+        const section = quizData.sections.find(({ title }) => title === 'Route and gather data')
+        render(createElement(App))
+        fireEvent.click(screen.getByRole('button', { name: 'Section 1' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Next section' }))
+
+        const diagram = screen.getByRole('img', { name: section.diagram.title })
+        const nodeY = (label) => {
+            const node = [...diagram.querySelectorAll('g[transform]')]
+                .find((element) => element.querySelector('text')?.textContent === label)
+            return Number(node.getAttribute('transform').match(/,([^)]+)\)$/)[1])
+        }
+
+        expect(nodeY('Eligibility migration enabled?') - nodeY('generateEnrolleePortalPageData')).toBe(110)
+        expect(nodeY('Restricted experience?') - nodeY('Load feature flags')).toBe(110)
+        expect(nodeY('getAllCms only') - nodeY('Restricted experience?')).toBe(148)
+    })
+
     it('uses the section summary without duplicate diagram or code explanations', () => {
         render(createElement(App))
         const overview = document.querySelector('.primer-card')

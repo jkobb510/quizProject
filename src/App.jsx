@@ -55,10 +55,79 @@ function svgTextLines(text) {
   return lines
 }
 
+function compactVerticalLinks(nodes, edges, positions, height) {
+  const rowsByY = new Map()
+  for (const node of positions.values()) {
+    const row = rowsByY.get(node.y) ?? []
+    row.push(node)
+    rowsByY.set(node.y, row)
+  }
+
+  const rowYs = [...rowsByY.keys()].sort((a, b) => a - b)
+  const rowIndexByY = new Map(rowYs.map((y, index) => [y, index]))
+  const rowIndex = new Map([...positions].map(([id, node]) => [id, rowIndexByY.get(node.y)]))
+  const incomingCount = new Map(nodes.map(({ id }) => [id, 0]))
+  const outgoingCount = new Map(nodes.map(({ id }) => [id, 0]))
+  for (const edge of edges) {
+    incomingCount.set(edge.to, incomingCount.get(edge.to) + 1)
+    outgoingCount.set(edge.from, outgoingCount.get(edge.from) + 1)
+  }
+
+  const compressedRows = new Map()
+  for (let index = 0; index < rowYs.length - 1; index += 1) {
+    const currentRow = rowsByY.get(rowYs[index])
+    const nextRow = rowsByY.get(rowYs[index + 1])
+    const rowEdges = edges.filter((edge) =>
+      rowIndex.get(edge.from) === index && rowIndex.get(edge.to) === index + 1)
+    const hasLongEdgeCrossing = edges.some((edge) => {
+      const fromRow = rowIndex.get(edge.from)
+      const toRow = rowIndex.get(edge.to)
+      return (fromRow <= index && toRow > index + 1)
+        || (fromRow < index && toRow >= index + 1)
+    })
+    const isStraightOneToOne = rowEdges.length === currentRow.length
+      && rowEdges.length === nextRow.length
+      && rowEdges.every((edge) => {
+        const from = positions.get(edge.from)
+        const to = positions.get(edge.to)
+        return outgoingCount.get(edge.from) === 1
+          && incomingCount.get(edge.to) === 1
+          && from.x + from.w / 2 === to.x + to.w / 2
+      })
+
+    if (isStraightOneToOne && !hasLongEdgeCrossing) {
+      const rowHeight = Math.max(...currentRow.map(({ h }) => h))
+      const gap = rowYs[index + 1] - rowYs[index] - rowHeight
+      if (gap > 0) compressedRows.set(index, gap / 2)
+    }
+  }
+
+  const compactedPositions = new Map(
+    [...positions].map(([id, node]) => {
+      const nodeRow = rowIndex.get(id)
+      const offset = [...compressedRows]
+        .filter(([index]) => index < nodeRow)
+        .reduce((total, [, amount]) => total + amount, 0)
+      return [id, { ...node, y: node.y - offset }]
+    }),
+  )
+
+  return {
+    positions: compactedPositions,
+    height: height - [...compressedRows.values()].reduce((total, amount) => total + amount, 0),
+  }
+}
+
 function Diagram({ data, className }) {
   const markerId = `arrow-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   validateDiagram(data)
-  const { positions, width, height } = layoutDiagram(data.nodes, data.edges)
+  const { positions: layoutPositions, width, height: layoutHeight } = layoutDiagram(data.nodes, data.edges)
+  const { positions, height } = compactVerticalLinks(
+    data.nodes,
+    data.edges,
+    layoutPositions,
+    layoutHeight,
+  )
 
   return (
     <figure className={className}>
@@ -277,13 +346,13 @@ function App() {
                   {renderInlineCode(section.title)}
                 </h2>
                 <p className="section-summary">{renderInlineCode(section.summary)}</p>
-                <CodeSections question={section} />
                 {section.diagram && (
-                  <details className="question-disclosure">
+                  <details className="question-disclosure" open>
                     <summary>Diagram</summary>
                     <Diagram className="question-diagram" data={section.diagram} />
                   </details>
                 )}
+                <CodeSections question={section} />
               </div>
             </section>
           </div>

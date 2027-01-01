@@ -1,4 +1,4 @@
-# Quiz Project
+# learningProject
 
 A responsive React quiz covering the tools and concepts behind the enrollee portal. Walkthrough content is stored in `data.json`.
 
